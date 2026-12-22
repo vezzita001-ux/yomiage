@@ -1,0 +1,56 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>よみあげ 中継（VOICEVOX）</title>
+<style>
+body{margin:0;padding:18px 14px;background:#0f172a;color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans',sans-serif;line-height:1.6}
+.big{font-size:26px;font-weight:800;line-height:1.45;background:#f59e0b;color:#111827;border-radius:14px;padding:18px 14px;margin:10px 0 14px;text-align:center}
+.state{font-size:19px;font-weight:700;padding:12px;border-radius:10px;background:#1e293b;border:2px solid #334155;text-align:center}
+.state.ok{border-color:#4ade80;color:#4ade80}.state.ng{border-color:#f87171;color:#fca5a5}
+h1{font-size:18px;margin:0 0 4px}p{font-size:15px;color:#cbd5e1}small{color:#94a3b8}
+button{font-size:17px;font-weight:700;padding:12px;border:0;border-radius:10px;background:#0284c7;color:#fff;width:100%;margin-top:10px}
+</style></head><body>
+<h1>🔊 よみあげ 中継ページ（チャット読み上げ v1.3）</h1>
+<div class="big">このタブは<br>開いたままにして、<br>元のチャット画面に<br>戻ってください</div>
+<div class="state" id="st">チャット画面とつないでいます…</div>
+<p>このタブは、チャット画面の「🔊 VOICEVOX接続」から頼まれた文を、VOICEVOX サーバーに取りに行って、チャット画面へ渡す役目です。音はチャット画面のほうで鳴ります。</p>
+<p><small>閉じても大丈夫です。その時は、チャット画面でもう一度「🔊 VOICEVOX接続」を押してください。</small></p>
+<button id="test" type="button">サーバーとのつながりを確かめる</button>
+<script>
+(function () {
+  "use strict";
+  var SRV = "https://162-43-75-107.sslip.io";
+  var st = document.getElementById("st"), n = 0, linked = false;
+  function show(t, c) { st.textContent = t; st.className = "state" + (c ? " " + c : ""); }
+  function okUrl(u) {
+    return typeof u === "string" && (u.indexOf(SRV + "/novel/tts?") === 0 || u === SRV + "/novel/speakers" || /^https:\/\/[a-z0-9.-]+\/novel\/(tts\?|speakers$)/.test(u));
+  }
+  function reply(src, origin, msg, tr) { try { src.postMessage(msg, origin && origin !== "null" ? origin : "*", tr || []); } catch (e) { try { src.postMessage(msg, "*"); } catch (x) {} } }
+  window.addEventListener("message", function (e) {
+    var d = e.data;
+    if (!d || d.yc !== "req" || !e.source) return;
+    linked = true;
+    if (d.kind === "ping") { show("✅ チャット画面とつながっています（このタブは開いたまま）", "ok"); return reply(e.source, e.origin, { yc: "pong", id: d.id }); }
+    if (!okUrl(d.url)) return reply(e.source, e.origin, { yc: "res", id: d.id, ok: false, err: "頼めないアドレスです" });
+    fetch(d.url, { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error("サーバーの返事 " + r.status);
+      return d.kind === "speakers" ? r.text() : r.arrayBuffer();
+    }).then(function (v) {
+      n++;
+      show("✅ チャット画面とつながっています（渡した音 " + n + "件）", "ok");
+      if (d.kind === "speakers") reply(e.source, e.origin, { yc: "res", id: d.id, ok: true, text: v });
+      else reply(e.source, e.origin, { yc: "res", id: d.id, ok: true, buf: v }, [v]);
+    }).catch(function (err) {
+      show("⚠ サーバーから音を取れませんでした：" + ((err && err.message) || err), "ng");
+      reply(e.source, e.origin, { yc: "res", id: d.id, ok: false, err: String((err && err.message) || err) });
+    });
+  });
+  function hello() { try { if (window.opener) window.opener.postMessage({ yc: "hello" }, "*"); } catch (e) {} }
+  hello(); setTimeout(hello, 800);
+  setTimeout(function () { if (!linked) show("チャット画面からの合図を待っています。元のチャット画面に戻って「▶」を押してください", ""); }, 2500);
+  document.getElementById("test").onclick = function () {
+    show("確かめています…", "");
+    fetch(SRV + "/novel/speakers", { cache: "no-store" }).then(function (r) { show(r.ok ? "✅ サーバーにつながりました。元のチャット画面に戻ってください" : "⚠ サーバーの返事 " + r.status, r.ok ? "ok" : "ng"); },
+      function () { show("⚠ サーバーにつながりません。電波を確かめてください", "ng"); });
+  };
+})();
+</script>
+</body></html>
